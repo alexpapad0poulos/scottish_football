@@ -1,30 +1,67 @@
 import bilby
 import numpy as np
-from scipy.stats import poisson
+from scipy.stats import poisson, nbinom
 
 
-def get_priors(n_teams):
+import bilby
+
+import bilby
+
+def get_priors(n_teams, idx_to_team, model_type="poisson"):
     priors = dict()
-    priors['mu'] = bilby.core.prior.Uniform(-5, 5)
-    priors['home_adv'] = bilby.core.prior.Uniform(-2, 2)
-    priors['sigma_attack'] = bilby.core.prior.Uniform(0.01, 1)
-    priors['sigma_defence'] = bilby.core.prior.Uniform(0.01, 1)
+
+    # Global intercept (log goals)
+    priors['mu'] = bilby.core.prior.TruncatedNormal(
+        mu=0, sigma=1.5, minimum=-10, maximum=10, latex_label=r"$\mu$"
+    )
+
+    # Home advantage
+    priors['home_adv'] = bilby.core.prior.TruncatedNormal(
+        mu=0, sigma=0.3, minimum=-5, maximum=5, latex_label=r"$h$"
+    )
     
+    priors['sigma_attack'] = 1.
+    priors['sigma_defence'] = 1.
+
+    # Team-level raw parameters (non-centred)
     for i in range(n_teams):
-        priors[f'attack_raw_{i}'] = bilby.core.prior.Uniform(-20, 20)
-        priors[f'defence_raw_{i}'] = bilby.core.prior.Uniform(-20, 20)
+        team_name = idx_to_team[i]
+        
+        priors[f'attack_raw_{i}'] = bilby.core.prior.TruncatedNormal(
+            mu=0, sigma=1, 
+            minimum=-20, 
+            maximum=20, 
+            latex_label=fr"$\alpha_{{{team_name}}}$"
+        )
+
+        priors[f'defence_raw_{i}'] = bilby.core.prior.TruncatedNormal(
+            mu=0, sigma=1, 
+            minimum=-20, 
+            maximum=20,
+            latex_label=fr"$\delta_{{{team_name}}}$"
+        )
+
+    # Negative Binomial overdispersion
+    if model_type == "negbinom":
+        priors['r'] = bilby.core.prior.TruncatedNormal(
+            mu=30, sigma=20, minimum=0.1, maximum=200, latex_label=r"$r$"
+        )
+
     return priors
 
+
 class MultiSeasonFootballLikelihood(bilby.Likelihood):
-    def __init__(self, season_data, n_teams):
+    def __init__(self, season_data, n_teams, model_type = "poisson",):
         self.season_data = season_data
         self.n_teams = n_teams
+        self.model_type = model_type
 
         parameters = dict(
             mu=0.0,
             home_adv=0.0,
             sigma_attack=0.2,
             sigma_defence=0.2,
+            r = 10
         )
 
         for i in range(n_teams):
@@ -35,9 +72,9 @@ class MultiSeasonFootballLikelihood(bilby.Likelihood):
 
     def log_likelihood(self):
         mu = self.parameters['mu']
-        home_adv = self.parameters['home_adv']
         sigma_a = self.parameters['sigma_attack']
         sigma_d = self.parameters['sigma_defence']
+        home_adv = self.parameters['home_adv']
 
         attack = np.array([
             self.parameters[f'attack_raw_{i}'] for i in range(self.n_teams)
@@ -45,6 +82,7 @@ class MultiSeasonFootballLikelihood(bilby.Likelihood):
         defence = np.array([
             self.parameters[f'defence_raw_{i}'] for i in range(self.n_teams)
         ]) * sigma_d
+        
 
         attack -= attack.mean()
         defence -= defence.mean()
@@ -60,5 +98,16 @@ class MultiSeasonFootballLikelihood(bilby.Likelihood):
         lam_away = np.exp(mu + attack[away_idx] - defence[home_idx])
 
         # Vectorized log-likelihood
-        ll = np.sum(poisson.logpmf(home_goals, lam_home)) + np.sum(poisson.logpmf(away_goals, lam_away))
+        if self.model_type == "poisson":
+            ll = np.sum(poisson.logpmf(home_goals, lam_home)) + np.sum(poisson.logpmf(away_goals, lam_away))
+        elif self.model_type == "negbinom":
+            r = self.parameters['r']
+
+            p_home = r / (r + lam_home)
+            p_away = r / (r + lam_away)
+
+            ll = (
+                np.sum(nbinom.logpmf(home_goals, r, p_home)) +
+                np.sum(nbinom.logpmf(away_goals, r, p_away))
+            )
         return ll

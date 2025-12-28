@@ -17,6 +17,7 @@ def initialise_table(teams):
             'GD': 0,
             'Pts': 0
         }
+        
     return table
 
 
@@ -29,7 +30,6 @@ def update_table(table, home, away, hg, ag):
     table[home]['GA'] += ag
     table[away]['GF'] += ag
     table[away]['GA'] += hg
-
     if hg > ag:
         table[home]['W'] += 1
         table[away]['L'] += 1
