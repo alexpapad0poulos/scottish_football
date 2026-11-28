@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Fit outputs, simulations and figures
+out_*/
+sim_data*/
+*.png
+
+# HTCondor logs (keep the directory: jobs fail if it is missing)
+logs/*
+!logs/.gitkeep
