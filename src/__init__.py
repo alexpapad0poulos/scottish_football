@@ -1,9 +1,9 @@
-from .load_data import load_matches
-from .table import compute_table
-from .league_formats import apply_split
+from .load_data import load_all_seasons, load_season
+from .table import compute_table, rank_table
 
 __all__ = [
-    "load_matches",
+    "load_all_seasons",
+    "load_season",
     "compute_table",
-    "apply_split",
+    "rank_table",
 ]

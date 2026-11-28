@@ -1,75 +1,66 @@
+"""League table bookkeeping and ranking."""
+from __future__ import annotations
 
-
-import pandas as pd
 import numpy as np
-from collections import defaultdict
+import pandas as pd
+
 
 def initialise_table(teams):
-    table = {}
-    for t in teams:
-        table[t] = {
-            'P': 0,
-            'W': 0,
-            'D': 0,
-            'L': 0,
-            'GF': 0,
-            'GA': 0,
-            'GD': 0,
-            'Pts': 0
-        }
-        
-    return table
+    return {t: {'P': 0, 'W': 0, 'D': 0, 'L': 0, 'GF': 0, 'GA': 0, 'GD': 0, 'Pts': 0}
+            for t in teams}
 
 
 def update_table(table, home, away, hg, ag):
-    table[home]['P'] += 1
-    table[away]['P'] += 1
-
-
-    table[home]['GF'] += hg
-    table[home]['GA'] += ag
-    table[away]['GF'] += ag
-    table[away]['GA'] += hg
+    hg, ag = int(hg), int(ag)
+    h, a = table[home], table[away]
+    h['P'] += 1
+    a['P'] += 1
+    h['GF'] += hg
+    h['GA'] += ag
+    a['GF'] += ag
+    a['GA'] += hg
     if hg > ag:
-        table[home]['W'] += 1
-        table[away]['L'] += 1
-        table[home]['Pts'] += 3
+        h['W'] += 1
+        a['L'] += 1
+        h['Pts'] += 3
     elif hg < ag:
-        table[away]['W'] += 1
-        table[home]['L'] += 1
-        table[away]['Pts'] += 3
+        a['W'] += 1
+        h['L'] += 1
+        a['Pts'] += 3
     else:
-        table[home]['D'] += 1
-        table[away]['D'] += 1
-        table[home]['Pts'] += 1
-        table[away]['Pts'] += 1
+        h['D'] += 1
+        a['D'] += 1
+        h['Pts'] += 1
+        a['Pts'] += 1
+    h['GD'] = h['GF'] - h['GA']
+    a['GD'] = a['GF'] - a['GA']
 
 
-    table[home]['GD'] = table[home]['GF'] - table[home]['GA']
-    table[away]['GD'] = table[away]['GF'] - table[away]['GA']
+def rank_table(table, groups=None):
+    """Team keys in finishing order: points, then goal difference, then goals for.
+
+    ``groups`` (e.g. the top and bottom six after a split) are ranked separately
+    and concatenated, so no team in a later group can finish above an earlier one.
+    """
+    def key(t):
+        s = table[t]
+        return (s['Pts'], s['GD'], s['GF'])
+
+    if groups is None:
+        groups = [list(table)]
+    order = []
+    for group in groups:
+        order.extend(sorted(group, key=key, reverse=True))
+    return order
 
 
 def compute_table(matches_df):
+    """Final table (DataFrame indexed by team) from a matches DataFrame."""
     teams = sorted(set(matches_df['home']) | set(matches_df['away']))
     table = initialise_table(teams)
-
-
-    for _, row in matches_df.iterrows():
-        update_table(
-        table,
-        row['home'],
-        row['away'],
-        int(row['home_goals']),
-        int(row['away_goals'])
-        )
-
-
-    table_df = pd.DataFrame.from_dict(table, orient='index')
-    table_df = table_df.sort_values(
-    by=['Pts', 'GD', 'GF'],
-    ascending=False
-    )
-
-
+    for home, away, hg, ag in zip(matches_df['home'], matches_df['away'],
+                                  matches_df['home_goals'], matches_df['away_goals']):
+        update_table(table, home, away, hg, ag)
+    table_df = pd.DataFrame.from_dict(table, orient='index').loc[rank_table(table)]
     table_df['Rank'] = np.arange(1, len(table_df) + 1)
     return table_df

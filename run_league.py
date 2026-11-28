@@ -1,60 +1,72 @@
-from src.load_data import load_matches
-from src.league_formats import get_pre_split_matches, encode_teams
-from src.likelihood import MultiSeasonFootballLikelihood, get_priors
+"""Fit the multi-season goals model with bilby + nessai.
+
+Example:
+    python run_league.py --model negbinom --outdir out_negbinom
+    python run_league.py --model negbinom --exclude-season 200304 --outdir out_holdout_200304
+"""
+import argparse
+
 import bilby
-import pandas as pd
-import os
 
-# ---------- Pass 1: load + discover teams ----------
-season_csvs = os.listdir('./data')
-season_csvs = [os.path.join('./data', f) for f in season_csvs if f.endswith('.csv')]
+from src.league_formats import build_team_index, pre_split_matches, to_likelihood_arrays
+from src.likelihood import MODEL_TYPES, MultiSeasonFootballLikelihood, get_priors
+from src.load_data import load_all_seasons
 
-all_pre_split = []
-for path in season_csvs:
-    print('Loading data from:', path)
 
-    matches = load_matches(path)
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--model', choices=MODEL_TYPES, default='negbinom')
+    p.add_argument('--data-dir', default='data')
+    p.add_argument('--matches', choices=['pre_split', 'all'], default='pre_split',
+                   help="fit only pre-split matches (default) or every match")
+    p.add_argument('--exclude-season', nargs='*', default=[], metavar='LABEL',
+                   help="season labels to leave out, e.g. 200304")
+    p.add_argument('--outdir', default=None, help="default: out_<model>")
+    p.add_argument('--label', default='football_multiseason')
+    p.add_argument('--nlive', type=int, default=700)
+    p.add_argument('--npool', type=int, default=16)
+    p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--no-corner', action='store_true', help="skip the corner plot")
+    return p.parse_args(argv)
 
-    print('Loaded from:', path)
-    pre = get_pre_split_matches(matches)
-    all_pre_split.append(pre)
 
-combined = pd.concat(all_pre_split, ignore_index=True)
-teams, _, team_to_idx, idx_to_team = encode_teams(combined)
-print('Unique teams found:', teams)
-n_teams = len(team_to_idx)
+def main(argv=None):
+    args = parse_args(argv)
+    outdir = args.outdir or f'out_{args.model}'
 
-# ---------- Pass 2: encode per season ----------
-season_data = []
-for pre in all_pre_split:
-    enc = pre.copy()
-    enc['home_idx'] = enc['home'].map(team_to_idx)
-    enc['away_idx'] = enc['away'].map(team_to_idx)
+    seasons = load_all_seasons(args.data_dir, exclude=args.exclude_season)
+    fit_matches = [pre_split_matches(s) for s in seasons] if args.matches == 'pre_split' else seasons
+    teams, team_to_idx, idx_to_team = build_team_index(seasons)
+    season_labels = [s['season'].iloc[0] for s in seasons]
+    print(f"Seasons ({len(seasons)}): {season_labels}")
+    print(f"Matches fitted: {sum(len(m) for m in fit_matches)} ({args.matches})")
+    print(f"Teams ({len(teams)}): {teams}")
 
-    season_data.append(dict(
-        home_idx=enc['home_idx'].values,
-        away_idx=enc['away_idx'].values,
-        home_goals=enc['home_goals'].values,
-        away_goals=enc['away_goals'].values,
-    ))
+    likelihood = MultiSeasonFootballLikelihood(
+        to_likelihood_arrays(fit_matches, team_to_idx), n_teams=len(teams), model_type=args.model)
+    priors = get_priors(len(teams), idx_to_team, model_type=args.model)
 
-# ---------- Likelihood & priors ----------
-likelihood = MultiSeasonFootballLikelihood(
-    season_data=season_data,
-    n_teams=n_teams
-)
+    meta_data = dict(
+        model_type=args.model,
+        teams=teams,
+        seasons=season_labels,
+        excluded_seasons=list(args.exclude_season),
+        matches=args.matches,
+    )
+    result = bilby.run_sampler(
+        likelihood=likelihood,
+        priors=priors,
+        sampler='nessai',
+        nlive=args.nlive,
+        outdir=outdir,
+        label=args.label,
+        npool=args.npool,
+        seed=args.seed,
+        meta_data=meta_data,
+    )
+    if not args.no_corner:
+        result.plot_corner()
 
-priors = get_priors(n_teams)
 
-# ---------- Sampling ----------
-result = bilby.run_sampler(
-    likelihood=likelihood,
-    priors=priors,
-    sampler='nessai',
-    nlive=700,
-    outdir='out_all_data/',
-    label='football_multiseason',
-    npool=16
-)
-
-result.plot_corner()
+if __name__ == '__main__':
+    main()

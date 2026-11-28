@@ -1,0 +1,15 @@
+name: scottish_football
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy=2.0
+  - scipy=1.13
+  - pandas=2.2
+  - matplotlib=3.9
+  - seaborn=0.12
+  - tqdm
+  - bilby=2.4
+  - nessai=0.14
+  - pytorch-cpu  # nessai dependency; CPU build keeps the env small
+  - pytest

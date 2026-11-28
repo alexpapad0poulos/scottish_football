@@ -1,113 +1,111 @@
+"""Goals model: priors, likelihood, and the shared parameter transform.
+
+log(lambda_home) = mu + home_adv + attack[home] - defence[away]
+log(lambda_away) = mu            + attack[away] - defence[home]
+
+Goals are Poisson or Negative Binomial (mean lambda, dispersion r).
+``effective_strengths`` and ``expected_goals`` are the single definition of the
+model used by both the likelihood and the simulator, so the two cannot drift.
+"""
+from __future__ import annotations
+
 import bilby
 import numpy as np
-from scipy.stats import poisson, nbinom
+from scipy.stats import nbinom, poisson
+
+MODEL_TYPES = ('poisson', 'negbinom')
 
 
-import bilby
+def check_model_type(model_type: str) -> str:
+    if model_type not in MODEL_TYPES:
+        raise ValueError(f"model_type must be one of {MODEL_TYPES}, got {model_type!r}")
+    return model_type
 
-import bilby
 
-def get_priors(n_teams, idx_to_team, model_type="poisson"):
+def effective_strengths(params, n_teams: int):
+    """Attack and defence arrays from raw parameters.
+
+    Scales by sigma and centres to sum to zero. The likelihood is invariant to
+    adding a constant to every raw value, so centring is required for the
+    strengths (and hence simulated goal rates) to be identified.
+    """
+    attack = np.array([params[f'attack_raw_{i}'] for i in range(n_teams)], dtype=float)
+    defence = np.array([params[f'defence_raw_{i}'] for i in range(n_teams)], dtype=float)
+    attack *= params['sigma_attack']
+    defence *= params['sigma_defence']
+    return attack - attack.mean(), defence - defence.mean()
+
+
+def expected_goals(mu, home_adv, attack, defence, home_idx, away_idx):
+    """Expected home and away goals for arrays of fixtures."""
+    lam_home = np.exp(mu + home_adv + attack[home_idx] - defence[away_idx])
+    lam_away = np.exp(mu + attack[away_idx] - defence[home_idx])
+    return lam_home, lam_away
+
+
+def get_priors(n_teams: int, idx_to_team: dict, model_type: str = "poisson"):
+    check_model_type(model_type)
     priors = dict()
 
     # Global intercept (log goals)
     priors['mu'] = bilby.core.prior.TruncatedNormal(
-        mu=0, sigma=1.5, minimum=-10, maximum=10, latex_label=r"$\mu$"
-    )
-
+        mu=0, sigma=1.5, minimum=-10, maximum=10, latex_label=r"$\mu$")
     # Home advantage
     priors['home_adv'] = bilby.core.prior.TruncatedNormal(
-        mu=0, sigma=0.3, minimum=-5, maximum=5, latex_label=r"$h$"
-    )
-    
+        mu=0, sigma=0.3, minimum=-5, maximum=5, latex_label=r"$h$")
+    # Fixed scales: team strengths are not partially pooled (see report, D12).
     priors['sigma_attack'] = 1.
     priors['sigma_defence'] = 1.
 
     # Team-level raw parameters (non-centred)
     for i in range(n_teams):
         team_name = idx_to_team[i]
-        
         priors[f'attack_raw_{i}'] = bilby.core.prior.TruncatedNormal(
-            mu=0, sigma=1, 
-            minimum=-20, 
-            maximum=20, 
-            latex_label=fr"$\alpha_{{{team_name}}}$"
-        )
-
+            mu=0, sigma=1, minimum=-20, maximum=20,
+            latex_label=fr"$\alpha_{{{team_name}}}$")
         priors[f'defence_raw_{i}'] = bilby.core.prior.TruncatedNormal(
-            mu=0, sigma=1, 
-            minimum=-20, 
-            maximum=20,
-            latex_label=fr"$\delta_{{{team_name}}}$"
-        )
+            mu=0, sigma=1, minimum=-20, maximum=20,
+            latex_label=fr"$\delta_{{{team_name}}}$")
 
     # Negative Binomial overdispersion
     if model_type == "negbinom":
         priors['r'] = bilby.core.prior.TruncatedNormal(
-            mu=30, sigma=20, minimum=0.1, maximum=200, latex_label=r"$r$"
-        )
+            mu=30, sigma=20, minimum=0.1, maximum=200, latex_label=r"$r$")
 
     return priors
 
 
 class MultiSeasonFootballLikelihood(bilby.Likelihood):
-    def __init__(self, season_data, n_teams, model_type = "poisson",):
-        self.season_data = season_data
+    def __init__(self, season_data, n_teams: int, model_type: str = "poisson"):
+        self.model_type = check_model_type(model_type)
         self.n_teams = n_teams
-        self.model_type = model_type
 
-        parameters = dict(
-            mu=0.0,
-            home_adv=0.0,
-            sigma_attack=0.2,
-            sigma_defence=0.2,
-            r = 10
-        )
+        # Concatenate once; the likelihood treats all matches as exchangeable.
+        self.home_idx = np.concatenate([s['home_idx'] for s in season_data]).astype(int)
+        self.away_idx = np.concatenate([s['away_idx'] for s in season_data]).astype(int)
+        self.home_goals = np.concatenate([s['home_goals'] for s in season_data]).astype(int)
+        self.away_goals = np.concatenate([s['away_goals'] for s in season_data]).astype(int)
+        for name in ('home_idx', 'away_idx'):
+            idx = getattr(self, name)
+            if idx.min() < 0 or idx.max() >= n_teams:
+                raise ValueError(f"{name} out of range for n_teams={n_teams}")
 
+        parameters = dict(mu=0.0, home_adv=0.0, sigma_attack=1.0, sigma_defence=1.0)
+        if self.model_type == "negbinom":
+            parameters['r'] = 10.0
         for i in range(n_teams):
             parameters[f'attack_raw_{i}'] = 0.0
             parameters[f'defence_raw_{i}'] = 0.0
-
         super().__init__(parameters=parameters)
 
     def log_likelihood(self):
-        mu = self.parameters['mu']
-        sigma_a = self.parameters['sigma_attack']
-        sigma_d = self.parameters['sigma_defence']
-        home_adv = self.parameters['home_adv']
-
-        attack = np.array([
-            self.parameters[f'attack_raw_{i}'] for i in range(self.n_teams)
-        ]) * sigma_a
-        defence = np.array([
-            self.parameters[f'defence_raw_{i}'] for i in range(self.n_teams)
-        ]) * sigma_d
-        
-
-        attack -= attack.mean()
-        defence -= defence.mean()
-
-        # Concatenate all seasons
-        home_idx = np.concatenate([s['home_idx'] for s in self.season_data])
-        away_idx = np.concatenate([s['away_idx'] for s in self.season_data])
-        home_goals = np.concatenate([s['home_goals'] for s in self.season_data])
-        away_goals = np.concatenate([s['away_goals'] for s in self.season_data])
-
-        # Compute Poisson rates
-        lam_home = np.exp(mu + home_adv + attack[home_idx] - defence[away_idx])
-        lam_away = np.exp(mu + attack[away_idx] - defence[home_idx])
-
-        # Vectorized log-likelihood
+        p = self.parameters
+        attack, defence = effective_strengths(p, self.n_teams)
+        lam_home, lam_away = expected_goals(p['mu'], p['home_adv'], attack, defence,
+                                            self.home_idx, self.away_idx)
         if self.model_type == "poisson":
-            ll = np.sum(poisson.logpmf(home_goals, lam_home)) + np.sum(poisson.logpmf(away_goals, lam_away))
-        elif self.model_type == "negbinom":
-            r = self.parameters['r']
-
-            p_home = r / (r + lam_home)
-            p_away = r / (r + lam_away)
-
-            ll = (
-                np.sum(nbinom.logpmf(home_goals, r, p_home)) +
-                np.sum(nbinom.logpmf(away_goals, r, p_away))
-            )
-        return ll
+            return (np.sum(poisson.logpmf(self.home_goals, lam_home))
+                    + np.sum(poisson.logpmf(self.away_goals, lam_away)))
+        r = p['r']
+        return (np.sum(nbinom.logpmf(self.home_goals, r, r / (r + lam_home)))
+                + np.sum(nbinom.logpmf(self.away_goals, r, r / (r + lam_away))))

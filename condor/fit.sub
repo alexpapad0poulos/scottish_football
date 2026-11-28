@@ -1,0 +1,31 @@
+# Fit both models (Negative Binomial and Poisson) on all seasons.
+# Submit from the repository root:
+#
+#   condor_submit condor/fit.sub
+#
+# Hold out a season (validation, step 4):
+#
+#   condor_submit condor/fit.sub \
+#       -append 'extra = --exclude-season 200304 --outdir out_holdout_200304_$(model)' \
+#       -append 'tag = _holdout_200304'
+#
+# Quick smoke test of the pipeline (small nlive, one model):
+#
+#   condor_submit condor/fit.sub -append 'extra = --nlive 100 --outdir out_smoke_$(model)' \
+#       -append 'tag = _smoke'
+
+executable = /home/2386233p/.conda/envs/scottish_football/bin/python
+arguments  = "run_league.py --model $(model) --npool 16 $(extra)"
+getenv     = True
+
+extra =
+tag   =
+
+log    = logs/fit_$(model)$(tag).log
+output = logs/fit_$(model)$(tag).out
+error  = logs/fit_$(model)$(tag).err
+
+request_cpus   = 16
+request_memory = 10GB
+
+queue model in (negbinom, poisson)
