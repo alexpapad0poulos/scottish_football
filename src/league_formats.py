@@ -5,18 +5,24 @@ from collections import Counter
 
 import pandas as pd
 
+from src.load_data import season_format
+
 PRE_SPLIT_GAMES = 33
 
 
 def pre_split_matches(season_df: pd.DataFrame, n_games: int = PRE_SPLIT_GAMES) -> pd.DataFrame:
     """Matches played before the split, in date order.
 
-    A match is kept only if both teams are still within their first ``n_games``
-    games. Without round numbers this is the best available proxy: when a
-    pre-split fixture was postponed until after the split, both it and the
-    post-split games it displaced are dropped, so a few teams end up with 32.
+    Seasons without a split (1994-2000) keep every match. Otherwise a match is
+    kept only if both teams are still within their first ``n_games`` games.
+    Without round numbers this is the best available proxy: when a pre-split
+    fixture was postponed until after the split, both it and the post-split
+    games it displaced are dropped, so a few teams end up with 32. A season
+    curtailed before the split (2019-20) keeps every match automatically.
     """
     df = season_df.sort_values('date', kind='stable')
+    if 'season' in df and not season_format(df['season'].iloc[0]).split:
+        return df.reset_index(drop=True)
     played = Counter()
     keep = []
     for home, away in zip(df['home'], df['away']):

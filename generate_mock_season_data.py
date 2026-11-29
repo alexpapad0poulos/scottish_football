@@ -91,7 +91,7 @@ def main(argv=None):
     os.makedirs(args.outdir, exist_ok=True)
     rng = np.random.default_rng(args.seed)
 
-    real = load_all_seasons(args.data_dir)
+    real = load_all_seasons(args.data_dir, which='core')
     if args.result:
         result, model_type, teams = load_result(args.result, args.model, args.data_dir)
         team_to_idx = {t: i for i, t in enumerate(teams)}

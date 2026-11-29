@@ -17,12 +17,20 @@ OLD_FIRM = ('Celtic', 'Rangers')
 
 @pytest.fixture(scope='session')
 def seasons():
+    """Every season in data/ (32: 1994-95 to 2025-26, minus none)."""
     return load_all_seasons(DATA_DIR)
 
 
 @pytest.fixture(scope='session')
-def team_index(seasons):
-    teams, team_to_idx, idx_to_team = build_team_index(seasons)
+def core_seasons():
+    """Complete 12-club split seasons with both Old Firm clubs (21)."""
+    return load_all_seasons(DATA_DIR, which='core')
+
+
+@pytest.fixture(scope='session')
+def team_index(core_seasons):
+    """Team index over the core seasons (19 clubs; Celtic = 1, Rangers = 15)."""
+    teams, team_to_idx, idx_to_team = build_team_index(core_seasons)
     return teams, team_to_idx, idx_to_team
 
 

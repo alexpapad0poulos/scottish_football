@@ -16,12 +16,27 @@ seasons in `data/`).
 
 ## Data
 
-`data/scotland_YYYYYY.csv`, one file per season, in the football-data.co.uk
-layout. Only `Date, HomeTeam, AwayTeam, FTHG, FTAG` are used. There are 20
-seasons from 2000‑01 to 2024‑25. 2012‑13 to 2015‑16 (Rangers not in the top
-flight) and 2019‑20 (curtailed) are not included. The loader checks that every
-season has 228 matches, 12 clubs and 38 games per club, and raises an error
-otherwise.
+`data/scotland_YYYYYY.csv`, one file per season (label = start year + 2-digit
+end year), downloaded from football-data.co.uk (`mmz4281/<yyyy>/SC0.csv`). Only
+`Date, HomeTeam, AwayTeam, FTHG, FTAG` are used. There are 32 seasons from
+1994‑95 (the first season available there) to 2025‑26.
+
+| Seasons | Structure |
+|---|---|
+| 1994‑95 to 1999‑2000 | 10 clubs, 36 games (4 round-robins), no split |
+| 2000‑01 onwards | 12 clubs, 38 games (33 + 5 after the split) |
+| 2019‑20 | Curtailed (COVID) after 29–30 games |
+| 2012‑13 to 2015‑16 | No Rangers in the top flight |
+
+The loader checks every season against its expected structure (clubs, matches,
+games per club, integer goals, no duplicates) and raises an error otherwise.
+
+**Season sets:**
+- `core` (21 seasons): complete 12-club split seasons with both Old Firm clubs.
+  This is the default for `run_league.py --seasons`, and the simulated
+  line-ups always come from it.
+- `all` (32 seasons): every season. This is for the time-varying model, where
+  the extra seasons inform how strengths evolve.
 
 ## Environment
 

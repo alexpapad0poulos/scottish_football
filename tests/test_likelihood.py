@@ -109,9 +109,9 @@ def test_learnt_sigma_feeds_likelihood(rng):
     assert np.isclose(zero, expected)
 
 
-def test_real_data_finite(seasons, team_index, rng):
+def test_real_data_finite(core_seasons, team_index, rng):
     teams, team_to_idx, _ = team_index
-    data = to_likelihood_arrays([pre_split_matches(s) for s in seasons], team_to_idx)
+    data = to_likelihood_arrays([pre_split_matches(s) for s in core_seasons], team_to_idx)
     for model_type in ('poisson', 'negbinom'):
         L = MultiSeasonFootballLikelihood(data, len(teams), model_type)
         assert np.isfinite(_loglik(L, make_sample(len(teams), rng)))

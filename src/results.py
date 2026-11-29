@@ -28,7 +28,7 @@ def load_result(path, model_type=None, data_dir='data'):
 
     teams = meta.get('teams')
     if teams is None:
-        teams = build_team_index(load_all_seasons(data_dir))[0]
+        teams = build_team_index(load_all_seasons(data_dir, which='core'))[0]
         print(f"Warning: {path} has no team index; rebuilt it from {data_dir}. "
               "This is only correct if the fit used the same seasons.")
     n_in_posterior = sum(c.startswith('attack_raw_') for c in result.posterior.columns)

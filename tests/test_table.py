@@ -1,5 +1,6 @@
 import pandas as pd
 
+from src.load_data import season_format
 from src.table import compute_table, initialise_table, rank_table, update_table
 
 
@@ -32,12 +33,14 @@ def test_rank_groups_keep_split_order():
 
 def test_compute_table_points_conservation(seasons):
     for s in seasons:
+        fmt = season_format(s['season'].iloc[0])
         table = compute_table(s)
         draws = (s['home_goals'] == s['away_goals']).sum()
         assert table['Pts'].sum() == 3 * (len(s) - draws) + 2 * draws
         assert table['GD'].sum() == 0
-        assert (table['P'] == 38).all()
-        assert list(table['Rank']) == list(range(1, 13))
+        if fmt.complete:
+            assert (table['P'] == fmt.games_per_team).all()
+        assert list(table['Rank']) == list(range(1, fmt.n_teams + 1))
 
 
 def test_compute_table_known_champions(seasons):

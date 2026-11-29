@@ -39,7 +39,7 @@ def main(argv=None):
 
     result, model_type, teams = load_result(args.result, args.model, args.data_dir)
     team_to_idx = {t: i for i, t in enumerate(teams)}
-    lineups = season_lineups(load_all_seasons(args.data_dir), team_to_idx)
+    lineups = season_lineups(load_all_seasons(args.data_dir, which='core'), team_to_idx)
     old_firm = [team_to_idx[t] for t in args.old_firm]
     print(f"Model: {model_type}; {len(teams)} teams; {len(lineups)} season line-ups")
 

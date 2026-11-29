@@ -10,7 +10,7 @@ import bilby
 
 from src.league_formats import build_team_index, pre_split_matches, to_likelihood_arrays
 from src.likelihood import MODEL_TYPES, SIGMA_MODES, MultiSeasonFootballLikelihood, get_priors
-from src.load_data import load_all_seasons
+from src.load_data import SEASON_SETS, load_all_seasons
 
 
 def parse_args(argv=None):
@@ -20,6 +20,9 @@ def parse_args(argv=None):
                    help="learn the team-strength spread (HalfNormal(0.5) prior, default) "
                         "or fix it at 1 (original model)")
     p.add_argument('--data-dir', default='data')
+    p.add_argument('--seasons', choices=SEASON_SETS, default='core',
+                   help="'core': complete 12-club split seasons with both Old Firm clubs (default); "
+                        "'all': every season in --data-dir")
     p.add_argument('--matches', choices=['pre_split', 'all'], default='pre_split',
                    help="fit only pre-split matches (default) or every match")
     p.add_argument('--exclude-season', nargs='*', default=[], metavar='LABEL',
@@ -37,7 +40,7 @@ def main(argv=None):
     args = parse_args(argv)
     outdir = args.outdir or f'out_{args.model}'
 
-    seasons = load_all_seasons(args.data_dir, exclude=args.exclude_season)
+    seasons = load_all_seasons(args.data_dir, exclude=args.exclude_season, which=args.seasons)
     fit_matches = [pre_split_matches(s) for s in seasons] if args.matches == 'pre_split' else seasons
     teams, team_to_idx, idx_to_team = build_team_index(seasons)
     season_labels = [s['season'].iloc[0] for s in seasons]
@@ -52,6 +55,7 @@ def main(argv=None):
     meta_data = dict(
         model_type=args.model,
         sigma=args.sigma,
+        season_set=args.seasons,
         teams=teams,
         seasons=season_labels,
         excluded_seasons=list(args.exclude_season),

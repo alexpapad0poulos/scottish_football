@@ -40,7 +40,7 @@ def test_ppc_run(fake_result, tmp_path):
     summary = pd.read_csv(out / 'format_metrics_summary.csv')
     assert set(summary['format']) == {'nosplit44', 'split32', 'split38'}
     draws = pd.read_csv(out / 'format_metrics_draws.csv')
-    assert len(draws) == 120 and draws['season'].nunique() == 20
+    assert len(draws) == 120 and draws['season'].nunique() == 21
     assert (out / 'format_comparison.png').exists()
 
 

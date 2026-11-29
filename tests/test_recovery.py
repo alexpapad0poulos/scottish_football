@@ -16,13 +16,13 @@ from tests.conftest import DATA_DIR
 
 
 @pytest.fixture(scope='module')
-def mle(seasons, team_index):
-    return mle_sample(seasons, team_index[1], 'negbinom', r=30.0)
+def mle(core_seasons, team_index):
+    return mle_sample(core_seasons, team_index[1], 'negbinom', r=30.0)
 
 
-def test_mle_sample_reproduces_fitted_strengths(seasons, team_index, mle):
+def test_mle_sample_reproduces_fitted_strengths(core_seasons, team_index, mle):
     teams, team_to_idx, _ = team_index
-    mu, home_adv, attack, defence = mle_strengths(seasons, team_to_idx)
+    mu, home_adv, attack, defence = mle_strengths(core_seasons, team_to_idx)
     att, dfn = effective_strengths(mle, len(teams))
     assert np.allclose(att, attack) and np.allclose(dfn, defence)
     assert np.isclose(mle['mu'], mu) and np.isclose(mle['home_adv'], home_adv)
@@ -41,8 +41,8 @@ def test_mle_values_are_football_sensible(team_index, mle):
     assert 0.1 < mle['sigma_attack'] < 0.5 and 0.1 < mle['sigma_defence'] < 0.5
 
 
-def test_poisson_injection_has_no_r(seasons, team_index):
-    assert 'r' not in mle_sample(seasons, team_index[1], 'poisson')
+def test_poisson_injection_has_no_r(core_seasons, team_index):
+    assert 'r' not in mle_sample(core_seasons, team_index[1], 'poisson')
 
 
 # ---------- recovery_table ----------

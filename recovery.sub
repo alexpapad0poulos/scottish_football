@@ -1,21 +1,25 @@
-# Injection-recovery: fit the Negative Binomial model to the mock seasons.
-# From the repository root, first generate the data:
+# Injection-recovery: fit the model to 100 mock seasons generated from known parameters.
+# From the repository root, generate the data (once per model), then submit:
 #
-#   python generate_mock_season_data.py --injection mle --n-seasons 100 --outdir sim_data_100
-#   condor_submit recovery.sub
+#   python generate_mock_season_data.py --injection mle --model poisson --n-seasons 100 \
+#       --outdir sim_data_100_poisson
+#   condor_submit recovery.sub                                   # Poisson (default)
+#   condor_submit recovery.sub -append 'model = negbinom'        # NB, needs sim_data_100_negbinom
 #
 # then compare with the truth:
 #
-#   python recovery_check.py --result out_mock_negbinom/football_multiseason_result.json \
-#       --injected sim_data_100/injected_parameters.json
+#   python recovery_check.py --result out_mock_poisson/football_multiseason_result.json \
+#       --injected sim_data_100_poisson/injected_parameters.json
+
+model = poisson
 
 executable = /home/2386233p/.conda/envs/scottish_football/bin/python
-arguments  = "run_league.py --model negbinom --data-dir sim_data_100 --outdir out_mock_negbinom --npool 16"
+arguments  = "run_league.py --model $(model) --data-dir sim_data_100_$(model) --outdir out_mock_$(model) --npool 16"
 getenv     = True
 
-log    = logs/recovery_negbinom.log
-output = logs/recovery_negbinom.out
-error  = logs/recovery_negbinom.err
+log    = logs/recovery_$(model).log
+output = logs/recovery_$(model).out
+error  = logs/recovery_$(model).err
 
 request_cpus   = 16
 request_memory = 20GB
