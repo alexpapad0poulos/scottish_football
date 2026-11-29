@@ -1,3 +1,4 @@
+import bilby
 import numpy as np
 import pytest
 from scipy.stats import poisson
@@ -79,6 +80,33 @@ def test_priors_match_model(team_index):
     nb = get_priors(n, idx_to_team, 'negbinom')
     assert 'r' not in pois and 'r' in nb
     assert len(pois) == 4 + 2 * n
+
+
+def test_sigma_prior_modes(team_index):
+    teams, _, idx_to_team = team_index
+    learnt = get_priors(len(teams), idx_to_team, 'negbinom')            # default: learn
+    fixed = get_priors(len(teams), idx_to_team, 'negbinom', sigma='fixed')
+    for key in ('sigma_attack', 'sigma_defence'):
+        prior = learnt[key]
+        assert isinstance(prior, bilby.core.prior.HalfNormal)
+        assert prior.minimum == 0 and np.isclose(prior.sigma, 0.5)
+        assert fixed[key] == 1.0
+    with pytest.raises(ValueError, match='sigma must be'):
+        get_priors(len(teams), idx_to_team, 'negbinom', sigma='free')
+
+
+def test_learnt_sigma_feeds_likelihood(rng):
+    """Smaller sigma shrinks every strength, so the fit to the data changes."""
+    sample = make_sample(3, rng)
+    L = MultiSeasonFootballLikelihood(_tiny_data(), 3, 'poisson')
+    full = _loglik(L, sample)
+    zero = _loglik(L, dict(sample, sigma_attack=0.0, sigma_defence=0.0))
+    assert not np.isclose(full, zero)
+    # with sigma = 0 every team is average, so only mu and home advantage matter
+    lh, la = np.exp(sample['mu'] + sample['home_adv']), np.exp(sample['mu'])
+    d = _tiny_data()[0]
+    expected = poisson.logpmf(d['home_goals'], lh).sum() + poisson.logpmf(d['away_goals'], la).sum()
+    assert np.isclose(zero, expected)
 
 
 def test_real_data_finite(seasons, team_index, rng):

@@ -14,6 +14,8 @@ import numpy as np
 from scipy.stats import nbinom, poisson
 
 MODEL_TYPES = ('poisson', 'negbinom')
+SIGMA_MODES = ('learn', 'fixed')
+SIGMA_PRIOR_SCALE = 0.5  # HalfNormal scale for sigma_attack / sigma_defence
 
 
 def check_model_type(model_type: str) -> str:
@@ -43,8 +45,18 @@ def expected_goals(mu, home_adv, attack, defence, home_idx, away_idx):
     return lam_home, lam_away
 
 
-def get_priors(n_teams: int, idx_to_team: dict, model_type: str = "poisson"):
+def get_priors(n_teams: int, idx_to_team: dict, model_type: str = "poisson",
+               sigma: str = "learn"):
+    """Priors for the goals model.
+
+    ``sigma='learn'`` gives the strength scales a HalfNormal(0.5) prior, so the
+    spread of team strengths is estimated and low-data clubs are partially pooled
+    towards the league average. ``sigma='fixed'`` reproduces the original model
+    (scales fixed at 1, i.e. an independent N(0, 1) prior on each strength).
+    """
     check_model_type(model_type)
+    if sigma not in SIGMA_MODES:
+        raise ValueError(f"sigma must be one of {SIGMA_MODES}, got {sigma!r}")
     priors = dict()
 
     # Global intercept (log goals)
@@ -53,9 +65,15 @@ def get_priors(n_teams: int, idx_to_team: dict, model_type: str = "poisson"):
     # Home advantage
     priors['home_adv'] = bilby.core.prior.TruncatedNormal(
         mu=0, sigma=0.3, minimum=-5, maximum=5, latex_label=r"$h$")
-    # Fixed scales: team strengths are not partially pooled (see report, D12).
-    priors['sigma_attack'] = 1.
-    priors['sigma_defence'] = 1.
+    # Spread of team strengths (non-centred: strength = raw * sigma, then centred)
+    if sigma == 'learn':
+        priors['sigma_attack'] = bilby.core.prior.HalfNormal(
+            sigma=SIGMA_PRIOR_SCALE, latex_label=r"$\sigma_\alpha$")
+        priors['sigma_defence'] = bilby.core.prior.HalfNormal(
+            sigma=SIGMA_PRIOR_SCALE, latex_label=r"$\sigma_\delta$")
+    else:
+        priors['sigma_attack'] = 1.
+        priors['sigma_defence'] = 1.
 
     # Team-level raw parameters (non-centred)
     for i in range(n_teams):

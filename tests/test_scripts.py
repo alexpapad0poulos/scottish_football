@@ -76,4 +76,6 @@ def test_mock_data_roundtrip(fake_result, tmp_path, team_index):
 def test_run_league_args():
     args = run_league.parse_args(['--model', 'poisson', '--exclude-season', '200304', '200405'])
     assert args.model == 'poisson' and args.exclude_season == ['200304', '200405']
-    assert run_league.parse_args([]).model == 'negbinom'
+    defaults = run_league.parse_args([])
+    assert defaults.model == 'negbinom' and defaults.sigma == 'learn'
+    assert run_league.parse_args(['--sigma', 'fixed']).sigma == 'fixed'

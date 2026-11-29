@@ -1,0 +1,23 @@
+# Injection-recovery: fit the Negative Binomial model to the mock seasons.
+# From the repository root, first generate the data:
+#
+#   python generate_mock_season_data.py --injection mle --n-seasons 100 --outdir sim_data_100
+#   condor_submit recovery.sub
+#
+# then compare with the truth:
+#
+#   python recovery_check.py --result out_mock_negbinom/football_multiseason_result.json \
+#       --injected sim_data_100/injected_parameters.json
+
+executable = /home/2386233p/.conda/envs/scottish_football/bin/python
+arguments  = "run_league.py --model negbinom --data-dir sim_data_100 --outdir out_mock_negbinom --npool 16"
+getenv     = True
+
+log    = logs/recovery_negbinom.log
+output = logs/recovery_negbinom.out
+error  = logs/recovery_negbinom.err
+
+request_cpus   = 16
+request_memory = 20GB
+
+queue

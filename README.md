@@ -84,7 +84,11 @@ recorded can still be used by passing `--model poisson|negbinom`.
 ## Known modelling limitations
 
 - Team strengths are constant across all seasons (an "era-average").
-- The strength scales are fixed at 1, so there is no partial pooling between teams.
+- The spread of team strengths (`sigma_attack`, `sigma_defence`) is learnt with a
+  HalfNormal(0.5) prior. This partially pools clubs with little data (e.g.
+  Gretna) towards the league average. `run_league.py --sigma fixed` reproduces
+  the original model, with the spread fixed at 1 and no pooling, for a
+  sensitivity check.
 - By default only pre-split matches are fitted. A pre-split match is one where
   both clubs are within their first 33 games. Postponed fixtures leave a few
   clubs with 31–32 such games (2002‑03, 2007‑08, 2010‑11).

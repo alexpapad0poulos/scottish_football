@@ -108,6 +108,14 @@ def test_simulator_uses_centred_strengths(rng):
     assert np.allclose(a.attack, b.attack)
 
 
+def test_simulator_scales_by_learnt_sigma(rng):
+    sample = make_sample(N_ALL, rng)
+    full = MatchModel.from_sample(sample, N_ALL, 'negbinom')
+    half = MatchModel.from_sample(dict(sample, sigma_attack=0.5, sigma_defence=0.25), N_ALL, 'negbinom')
+    assert np.allclose(half.attack, 0.5 * full.attack)
+    assert np.allclose(half.defence, 0.25 * full.defence)
+
+
 def test_negbinom_needs_r(rng):
     sample = make_sample(N_ALL, rng)
     del sample['r']

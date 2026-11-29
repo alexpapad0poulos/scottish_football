@@ -9,13 +9,16 @@ import argparse
 import bilby
 
 from src.league_formats import build_team_index, pre_split_matches, to_likelihood_arrays
-from src.likelihood import MODEL_TYPES, MultiSeasonFootballLikelihood, get_priors
+from src.likelihood import MODEL_TYPES, SIGMA_MODES, MultiSeasonFootballLikelihood, get_priors
 from src.load_data import load_all_seasons
 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--model', choices=MODEL_TYPES, default='negbinom')
+    p.add_argument('--sigma', choices=SIGMA_MODES, default='learn',
+                   help="learn the team-strength spread (HalfNormal(0.5) prior, default) "
+                        "or fix it at 1 (original model)")
     p.add_argument('--data-dir', default='data')
     p.add_argument('--matches', choices=['pre_split', 'all'], default='pre_split',
                    help="fit only pre-split matches (default) or every match")
@@ -23,7 +26,7 @@ def parse_args(argv=None):
                    help="season labels to leave out, e.g. 200304")
     p.add_argument('--outdir', default=None, help="default: out_<model>")
     p.add_argument('--label', default='football_multiseason')
-    p.add_argument('--nlive', type=int, default=700)
+    p.add_argument('--nlive', type=int, default=1000)
     p.add_argument('--npool', type=int, default=16)
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--no-corner', action='store_true', help="skip the corner plot")
@@ -44,10 +47,11 @@ def main(argv=None):
 
     likelihood = MultiSeasonFootballLikelihood(
         to_likelihood_arrays(fit_matches, team_to_idx), n_teams=len(teams), model_type=args.model)
-    priors = get_priors(len(teams), idx_to_team, model_type=args.model)
+    priors = get_priors(len(teams), idx_to_team, model_type=args.model, sigma=args.sigma)
 
     meta_data = dict(
         model_type=args.model,
+        sigma=args.sigma,
         teams=teams,
         seasons=season_labels,
         excluded_seasons=list(args.exclude_season),

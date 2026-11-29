@@ -26,6 +26,6 @@ output = logs/fit_$(model)$(tag).out
 error  = logs/fit_$(model)$(tag).err
 
 request_cpus   = 16
-request_memory = 10GB
+request_memory = 20GB
 
 queue model in (negbinom, poisson)
